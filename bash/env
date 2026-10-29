@@ -29,8 +29,10 @@ if [ -f ~/.rs_hints ]; then
 fi
 
 #because I hit ctrl-s all the time
-stty ixany
-stty ixoff -ixon
+if [[ -t 0 ]]; then
+    stty ixany
+    stty ixoff -ixon
+fi
 
 # Clipboard aliases
 if [[ "$OSTYPE" == "darwin"* ]]; then

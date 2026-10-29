@@ -153,9 +153,11 @@ alias tn='tmux new-session -s'
 alias tl='tmux list-sessions'
 alias td='tmux detach'
 alias tk='tmux kill-session -t'
+alias msh='mosh shostakovich'
+alias mst='mosh stravinsky'
 
 alias w='w -s'
-alias lookup="$(brew --prefix)/bin/lookup"
+alias lookup="${HOMEBREW_PREFIX:-/usr/local}/bin/lookup"
 
 if [ -f ./ncbi ]; then
     . ncbi
