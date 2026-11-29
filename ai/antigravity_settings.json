@@ -1,7 +1,7 @@
 {
   "editor": "vim",
   "enableTerminalSandbox": true,
-  "model": "Gemini 3.5 Flash (Medium)",
+  "model": "Gemini 3.5 Flash (High)",
   "permissions": {
     "allow": [
       "command(find)",
@@ -18,6 +18,18 @@
       "unsandboxed(mv)",
       "unsandboxed(find)",
       "unsandboxed(uv)",
+      "command(which)",
+      "command(zk)",
+      "command(git diff)",
+      "command(lychee)",
+      "command(git add)",
+      "command(pdftotext)",
+      "command(shasum)",
+      "command(git commit)",
+      "unsandboxed(git add)",
+      "unsandboxed(git commit)",
+      "command(git checkout)",
+      "unsandboxed(gcalcli)"
     ]
   },
   "statusLine": {
