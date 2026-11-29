@@ -36,7 +36,7 @@ function agy-api {
 
   local tmp
   tmp=$(mktemp)
-jq '.modelProvider = "gemini" | .model = "Gemini 4 Neon"' "$settings" >| "$tmp" && mv -f "$tmp" "$settings"
+  jq '.modelProvider = "gemini" | .model = "Gemini 4 Neon (Medium)"' "$settings" >| "$tmp" && mv -f "$tmp" "$settings"
   chmod 600 "$settings"
 
   GEMINI_API_KEY="$api_key" agy "$@"
