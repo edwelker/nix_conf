@@ -67,6 +67,16 @@ if [ -f "$HOME/.claude/CLAUDE.md" ]; then
     safe_ln "$HOME/.claude/CLAUDE.md" ~/CLAUDE.md
 fi
 
+if [ -f "$HOME/.claude/skills/python-verify/check.py" ]; then
+    mkdir -p ~/bin
+    safe_ln "$HOME/.claude/skills/python-verify/check.py" ~/bin/pycheck
+fi
+
+if [ -f "$HOME/.claude/skills/ts-verify/check.py" ]; then
+    mkdir -p ~/bin
+    safe_ln "$HOME/.claude/skills/ts-verify/check.py" ~/bin/tscheck
+fi
+
 # Inject MCP config into ~/.claude.json (the file Claude Code manages)
 if [ -f "$HOME/.claude/mcp-servers.json" ]; then
     if [ -f "$HOME/.claude.json" ]; then
