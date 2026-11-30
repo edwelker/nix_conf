@@ -15,6 +15,11 @@ brew "tokei"            # Fast code statistics
 brew "difftastic"       # AST-aware git diff
 brew "yq"               # YAML/XML processor (jq for YAML)
 
+# Code verification (used by ~/.claude/skills/python-verify and ts-verify)
+brew "pyrefly"          # Fast Rust Python type checker
+brew "vulture"          # High-confidence dead code detection
+brew "biome"            # Fast Rust JS/TS/React linter + Sonar cognitive complexity
+
 # Bonus: Data analysis tools
 brew "gron"             # Make JSON greppable
 brew "xsv"              # Fast CSV toolkit
