@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# RevSpring-specific non-Homebrew CLI tools (used by python-verify and ts-verify)
+if ! command -v uv >/dev/null 2>&1; then
+    echo "uv not found; install brewfile.rs first." >&2
+    exit 1
+fi
+
+UV_TOOLS=(
+    complexipy   # SonarSource cognitive complexity with --diff gating
+    deptry       # Unused/missing/transitive Python dependency checks
+    squawk-cli   # Postgres SQL migration safety linter
+)
+
+installed="$(uv tool list 2>/dev/null || true)"
+for tool in "${UV_TOOLS[@]}"; do
+    if printf '%s\n' "$installed" | grep -qE "^${tool} "; then
+        echo "Already installed: ${tool}"
+    else
+        echo "Installing ${tool} via uv tool..."
+        uv tool install "$tool"
+    fi
+done
+
+# JS/TS dead-code and unused-dependency analysis (used by ts-verify)
+if command -v npm >/dev/null 2>&1; then
+    if command -v knip >/dev/null 2>&1; then
+        echo "Already installed: knip"
+    else
+        echo "Installing knip via npm -g..."
+        npm install -g knip
+    fi
+else
+    echo "Warning: npm not found; skipping knip install." >&2
+fi
