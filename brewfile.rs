@@ -19,6 +19,7 @@ brew "yq"               # YAML/XML processor (jq for YAML)
 brew "pyrefly"          # Fast Rust Python type checker
 brew "vulture"          # High-confidence dead code detection
 brew "biome"            # Fast Rust JS/TS/React linter + Sonar cognitive complexity
+brew "golangci-lint"    # Go linter (lockkeeper)
 
 # Bonus: Data analysis tools
 brew "gron"             # Make JSON greppable
