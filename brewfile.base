@@ -54,6 +54,7 @@ brew "gmailctl"
 brew "poppler"
 brew "ghostscript"
 brew "pandoc"
+brew "rtk"
 
 # Fonts (Now part of homebrew/cask)
 cask "font-cozette"
