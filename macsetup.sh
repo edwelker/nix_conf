@@ -24,6 +24,13 @@ brew bundle --file=./Brewfile
 # post-install fzf
 $(brew --prefix)/opt/fzf/install
 
+# gh extensions (brew bundle can't manage these). Needs `gh auth login` first.
+if gh auth status >/dev/null 2>&1; then
+  gh extension list | grep -q 'gh-stack' || gh extension install github/gh-stack
+else
+  echo "Skipping gh extensions: run 'gh auth login', then rerun this block."
+fi
+
 # make code directory and subdir, leave empty
 mkdir -p ~/code/python
 
