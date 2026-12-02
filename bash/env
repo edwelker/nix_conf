@@ -24,7 +24,7 @@ command -v go >/dev/null 2>&1 && . ${DOTDOT}/bash/go.sh
 [ -d "$HOME/.nvm" ] && . ${DOTDOT}/bash/node.sh
 . ${DOTDOT}/bash/python.sh
 . ${DOTDOT}/bash/extras.sh
-if [[ "$(hostname)" == ewelker* ]]; then
+if [ -f ~/.rs_hints ]; then
     . ${DOTDOT}/bash/rs.sh
 fi
 

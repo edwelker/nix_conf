@@ -448,10 +448,3 @@ done
 }
 
 alias fix-kitty='codesign --force --deep --sign - /Applications/kitty.app'
-
-# --- Modular Environment Sourcing ---
-if [ -f ~/.ncbi_hints ]; then
-    [ -f ${DOTDOT}/bash/ncbi ] && . ${DOTDOT}/bash/ncbi
-elif [ -f ~/.rs_hints ]; then
-    [ -f ${DOTDOT}/bash/rs ] && . ${DOTDOT}/bash/rs
-fi
