@@ -1,3 +1,4 @@
 #!/usr/bin/env bash
 # SSO login. Profile: $1, else $AWS_SSO_PROFILE (set privately in ~/.config/aws.conf).
+[ -n "${1:-}${AWS_SSO_PROFILE:-}" ] || [ ! -f ~/.config/aws.conf ] || . ~/.config/aws.conf
 exec aws sso login --profile "${1:-${AWS_SSO_PROFILE:?pass a profile or set AWS_SSO_PROFILE in ~/.config/aws.conf}}"
