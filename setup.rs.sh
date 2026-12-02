@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Marks this machine as RevSpring: Brewfile loads brewfile.rs and bash/env sources bash/rs.sh
+touch ~/.rs_hints
+
 # RevSpring-specific non-Homebrew CLI tools (used by python-verify and ts-verify)
 if ! command -v uv >/dev/null 2>&1; then
-    echo "uv not found; install brewfile.rs first." >&2
+    echo "uv not found; run 'brew bundle --file=${HOME}/bin/nix_conf/Brewfile' first." >&2
     exit 1
 fi
 
