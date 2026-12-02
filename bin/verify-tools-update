@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""Update, audit, and self-test local code verification tools."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+BREW_TOOLS = ("ruff", "semgrep", "pyrefly", "vulture", "biome", "gitleaks", "zizmor", "osv-scanner", "prek", "golangci-lint", "rtk", "rulesync")
+UV_TOOLS = ("complexipy", "deptry", "squawk-cli", "jscpd")
+NPM_TOOLS = ("knip",)
+TEST_SUITES = ("hooks", "skills/python-verify", "skills/ts-verify", "skills/api-fuzz", "skills/hypothesis", "skills/jittest")
+SUITE_EXTRAS: dict[str, tuple[str, ...]] = {"skills/api-fuzz": ("flask", "schemathesis")}
+WATCH_LIST: tuple[tuple[str, str, str], ...] = (
+    ("ty", "pypi", "Astral Rust Python type checker; watching for 1.0 vs pyrefly"),
+    ("zuban", "pypi", "Rust mypy-compatible type checker; watching maturity vs pyrefly"),
+    ("skylos", "pypi", "Framework-aware Python dead code; watching vs vulture"),
+    ("pytest-gremlins", "pypi", "Diff-scoped mutation engine used by pycheck --mutate"),
+    ("complexipy", "pypi", "Cognitive complexity gate; watching refactor hints & perf"),
+    ("zizmor", "brew", "GitHub Actions security auditor"),
+    ("crosshair-tool", "pypi", "Symbolic diffbehavior equivalence checker"),
+    ("tach", "pypi", "Rust Python module boundary enforcer"),
+)
+PYTEST_SUMMARY_RE = re.compile(r"\d+\s+(?:passed|failed|errors?|skipped)(?:,\s*\d+\s+(?:passed|failed|errors?|skipped))*")
+
+
+def _run(cmd: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(cmd, cwd=str(cwd) if cwd else None, capture_output=True, text=True, check=False)
+    except OSError as exc:
+        return subprocess.CompletedProcess(cmd, 127, "", str(exc))
+
+
+def _parse_json(text: str) -> Any:
+    try:
+        return json.loads(text) if text.strip() else None
+    except ValueError:
+        return None
+
+
+def _trim_tail(text: str, max_lines: int = 3, max_chars: int = 240) -> str:
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return (" | ".join(lines[-max_lines:]) if lines else "no output")[:max_chars]
+
+
+def _snapshot_brew() -> dict[str, str]:
+    proc = _run(["brew", "list", "--formula", "--versions"]) if shutil.which("brew") else None
+    rows = (line.split() for line in proc.stdout.splitlines()) if proc and proc.returncode == 0 else ()
+    return {p[0]: p[-1] for p in rows if len(p) >= 2 and p[0] in BREW_TOOLS}
+
+
+def _snapshot_uv() -> dict[str, str]:
+    proc = _run(["uv", "tool", "list"]) if shutil.which("uv") else None
+    raw = proc.stdout.splitlines() if proc and proc.returncode == 0 else ()
+    lines = (line for line in raw if line and not line[0].isspace() and not line.startswith("-"))
+    return {p[0]: p[1].lstrip("v") for line in lines if len(p := line.split()) >= 2 and p[0] in UV_TOOLS}
+
+
+def _snapshot_npm() -> dict[str, str]:
+    data = _parse_json(_run(["npm", "list", "-g", "--depth=0", "--json"]).stdout) if shutil.which("npm") else None
+    deps = data.get("dependencies") if isinstance(data, dict) else None
+    if not isinstance(deps, dict):
+        return {}
+    return {k: str(v["version"]) for k in NPM_TOOLS if isinstance((v := deps.get(k)), dict) and v.get("version")}
+
+
+def snapshot_all() -> dict[str, dict[str, str]]:
+    return {"brew": _snapshot_brew(), "uv": _snapshot_uv(), "npm": _snapshot_npm()}
+
+
+def format_delta(before: dict[str, str], after: dict[str, str]) -> list[str]:
+    changes = [
+        f"{k}: {before.get(k, 'none')} -> {after.get(k, 'removed')}"
+        for k in sorted(set(before) | set(after))
+        if before.get(k) != after.get(k)
+    ]
+    return changes or [f"All {len(after)} verification tools already up to date."]
+
+
+def _outdated_brew(brew_installed: dict[str, str]) -> list[str]:
+    data = _parse_json(_run(["brew", "outdated", "--json=v2"]).stdout) if brew_installed else None
+    items = data.get("formulae", []) if isinstance(data, dict) else []
+    return [
+        f"{n}: {brew_installed[n]} -> {it.get('current_version', '?')}"
+        for it in items if isinstance(it, dict) and isinstance((n := it.get("name")), str) and n in brew_installed
+    ]
+
+
+def _outdated_npm(npm_installed: dict[str, str]) -> list[str]:
+    data = _parse_json(_run(["npm", "outdated", "-g", "--json"]).stdout) if npm_installed else None
+    if not isinstance(data, dict):
+        return []
+    return [
+        f"{k}: {npm_installed[k]} -> {e['latest']}"
+        for k in sorted(npm_installed)
+        if isinstance((e := data.get(k)), dict) and e.get("latest") and str(e["latest"]) != npm_installed[k]
+    ]
+
+
+def check_outdated(installed: dict[str, dict[str, str]]) -> list[str]:
+    return sorted([*_outdated_brew(installed["brew"]), *_outdated_npm(installed["npm"])])
+
+
+def upgrade_installed(installed: dict[str, dict[str, str]]) -> bool:
+    steps: list[tuple[str, list[str]]] = [("brew", ["brew", "upgrade", *sorted(installed["brew"])])] if installed["brew"] else []
+    steps.extend((f"uv:{t}", ["uv", "tool", "upgrade", t]) for t in sorted(installed["uv"]))
+    steps.extend((f"npm:{p}", ["npm", "install", "-g", f"{p}@latest"]) for p in sorted(installed["npm"]))
+    ok = True
+    for label, cmd in steps:
+        proc = _run(cmd)
+        if proc.returncode != 0:
+            print(f"FAIL upgrade {label}: {_trim_tail(proc.stdout + '\n' + proc.stderr)}")
+            ok = False
+    return ok
+
+
+def _suite_cmd(rel: str, suite_dir: Path) -> list[str]:
+    pytest_args = ["pytest", "--rootdir", str(suite_dir), "-o", "addopts=", "-q", str(suite_dir)]
+    if not shutil.which("uv"):
+        return pytest_args
+    deps = ("pytest", "pyyaml", *SUITE_EXTRAS.get(rel, ()))
+    return ["uv", "run", "--no-project", *[a for d in deps for a in ("--with", d)], *pytest_args]
+
+
+def _run_check(label: str, cmd: list[str], cwd: Path | None = None, ok_note: str | None = None) -> bool:
+    proc = _run(cmd, cwd=cwd)
+    if proc.returncode == 0:
+        matches = [m.group(0) for line in proc.stdout.splitlines() if (m := PYTEST_SUMMARY_RE.search(line))]
+        print(f"PASS {label} ({ok_note or (matches[-1] if matches else 'passed')})")
+        return True
+    print(f"FAIL {label}: {_trim_tail(proc.stdout + '\n' + proc.stderr)}")
+    return False
+
+
+def run_self_tests(claude_dir: Path) -> bool:
+    suites = [(rel, d) for rel in TEST_SUITES if (d := claude_dir / rel).is_dir() and any(d.glob("test_*.py"))]
+    results = [_run_check(rel, _suite_cmd(rel, d), cwd=d) for rel, d in suites]
+    rules = claude_dir / "skills" / "python-verify" / "rules.yml"
+    if rules.is_file() and shutil.which("semgrep"):
+        results.append(_run_check("rules.yml", ["semgrep", "--validate", "--config", str(rules), "--quiet"], ok_note="semgrep --validate"))
+    return all(results)
+
+
+def fetch_pypi_latest(pkg: str) -> str:
+    try:
+        opener = urllib.request.build_opener(urllib.request.HTTPSHandler())
+        with opener.open(f"https://pypi.org/pypi/{pkg}/json", timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+        version = data.get("info", {}).get("version") if isinstance(data, dict) else None
+        return str(version) if version else "unavailable"
+    except (OSError, ValueError, TypeError, AttributeError):
+        return "unavailable"
+
+
+def fetch_brew_latest(formula: str) -> str:
+    proc = _run(["brew", "info", "--json=v2", formula]) if shutil.which("brew") else None
+    data = _parse_json(proc.stdout) if proc and proc.returncode == 0 else None
+    formulae = data.get("formulae") if isinstance(data, dict) else None
+    first = formulae[0] if isinstance(formulae, list) and formulae and isinstance(formulae[0], dict) else None
+    stable = first.get("versions", {}).get("stable") if isinstance(first, dict) else None
+    return str(stable) if stable else "unavailable"
+
+
+def format_watch_table(rows: list[tuple[str, str, str]]) -> str:
+    wt = max([len("Tool"), *(len(r[0]) for r in rows)])
+    wv = max([len("Latest"), *(len(r[1]) for r in rows)])
+    head = [f"{'Tool':<{wt}}  {'Latest':<{wv}}  Why watching", f"{'-' * wt}  {'-' * wv}  {'-' * 40}"]
+    return "\n".join([*head, *(f"{t:<{wt}}  {v:<{wv}}  {w}" for t, v, w in rows)])
+
+
+def _run_check_mode(claude_dir: Path) -> int:
+    installed = snapshot_all()
+    for mgr, tools in installed.items():
+        print(f"Installed ({mgr}): {', '.join(f'{k}={v}' for k, v in sorted(tools.items())) or 'none'}")
+    outdated = check_outdated(installed)
+    print(f"Outdated: {', '.join(outdated) if outdated else 'none'}")
+    return 0 if run_self_tests(claude_dir) else 1
+
+
+def _run_upgrade_mode(claude_dir: Path) -> int:
+    before = snapshot_all()
+    upgrade_ok = upgrade_installed(before)
+    before_flat = {k: v for g in before.values() for k, v in g.items()}
+    after_flat = {k: v for g in snapshot_all().values() for k, v in g.items()}
+    for line in format_delta(before_flat, after_flat):
+        print(line)
+    return 0 if (upgrade_ok and run_self_tests(claude_dir)) else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Update and verify local code verification tools.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="Print versions, outdated tools, and run self-tests.")
+    mode.add_argument("--test-only", action="store_true", help="Run verification self-tests and rules.yml validation.")
+    mode.add_argument("--watch", action="store_true", help="Show latest releases for watched verification tools.")
+    parser.add_argument("--claude-dir", type=Path, default=Path.home() / ".claude", help="Base directory for test suites.")
+    args = parser.parse_args(argv)
+    if args.watch:
+        fetchers = {"pypi": fetch_pypi_latest, "brew": fetch_brew_latest}
+        print(format_watch_table([(n, fetchers[s](n), why) for n, s, why in WATCH_LIST]))
+        return 0
+    if args.test_only:
+        return 0 if run_self_tests(args.claude_dir) else 1
+    return _run_check_mode(args.claude_dir) if args.check else _run_upgrade_mode(args.claude_dir)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
