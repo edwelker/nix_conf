@@ -10,14 +10,10 @@ if [ ! -d "$PG_PATH" ]; then
     fi
 fi
 
-# aliases
-aws_login(){
-    aws sso login --profile kyruus
-}
-
 [ -f ~/.config/jira.conf ] && source ~/.config/jira.conf
 [ -f ~/.config/artifactory.conf ] && source ~/.config/artifactory.conf
 [ -f ~/.config/datadog.conf ] && source ~/.config/datadog.conf
+[ -f ~/.config/aws.conf ] && source ~/.config/aws.conf
 
 alias co="copilot"
 alias cl="claude"
