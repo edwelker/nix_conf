@@ -11,6 +11,7 @@ UV_TOOLS=(
     complexipy   # SonarSource cognitive complexity with --diff gating
     deptry       # Unused/missing/transitive Python dependency checks
     squawk-cli   # Postgres SQL migration safety linter
+    jscpd        # Rust-powered diff-scoped copy/paste duplication detector
 )
 
 installed="$(uv tool list 2>/dev/null || true)"
