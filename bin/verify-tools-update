@@ -15,7 +15,7 @@ from typing import Any
 BREW_TOOLS = ("ruff", "semgrep", "pyrefly", "vulture", "biome", "gitleaks", "zizmor", "osv-scanner", "prek", "golangci-lint", "rtk", "rulesync")
 UV_TOOLS = ("complexipy", "deptry", "squawk-cli", "jscpd")
 NPM_TOOLS = ("knip",)
-TEST_SUITES = ("hooks", "skills/python-verify", "skills/ts-verify", "skills/api-fuzz", "skills/hypothesis", "skills/jittest")
+TEST_SUITES = ("hooks", "skills/python-verify", "skills/ts-verify", "skills/go-verify", "skills/api-fuzz", "skills/hypothesis", "skills/jittest")
 SUITE_EXTRAS: dict[str, tuple[str, ...]] = {"skills/api-fuzz": ("flask", "schemathesis")}
 WATCH_LIST: tuple[tuple[str, str, str], ...] = (
     ("ty", "pypi", "Astral Rust Python type checker; watching for 1.0 vs pyrefly"),
