@@ -15,7 +15,7 @@ brew "tokei"            # Fast code statistics
 brew "difftastic"       # AST-aware git diff
 brew "yq"               # YAML/XML processor (jq for YAML)
 
-# Code verification (used by ~/.claude/skills/python-verify and ts-verify)
+# Code verification (used by ~/.claude/skills/python-verify, ts-verify, go-verify, and post-edit-check)
 brew "pyrefly"          # Fast Rust Python type checker
 brew "vulture"          # High-confidence dead code detection
 brew "biome"            # Fast Rust JS/TS/React linter + Sonar cognitive complexity
@@ -23,7 +23,10 @@ brew "gitleaks"         # Fast offline git-diff secret scanner
 brew "zizmor"           # Fast Rust GitHub Actions workflow security auditor
 brew "osv-scanner"      # Fast dependency CVE scanner (Python, JS/TS, Go)
 brew "prek"             # Fast Rust drop-in runner for .pre-commit-config.yaml repos
-brew "golangci-lint"    # Go linter (lockkeeper)
+brew "golangci-lint"    # Go linter (lockkeeper, go-verify)
+brew "shellcheck"       # Shell script static analysis (post-edit-check)
+brew "yamllint"         # YAML linter (post-edit-check)
+brew "hadolint"         # Dockerfile linter (post-edit-check)
 
 # Bonus: Data analysis tools
 brew "gron"             # Make JSON greppable
