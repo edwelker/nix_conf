@@ -82,6 +82,11 @@ if [ -f "$HOME/.claude/skills/go-verify/check.py" ]; then
     safe_ln "$HOME/.claude/skills/go-verify/check.py" ~/bin/gocheck
 fi
 
+if [ -f "$HOME/.claude/skills/github/pr-worktree.py" ]; then
+    mkdir -p ~/bin
+    safe_ln "$HOME/.claude/skills/github/pr-worktree.py" ~/bin/pr-worktree
+fi
+
 # Inject MCP config into ~/.claude.json (the file Claude Code manages)
 if [ -f "$HOME/.claude/mcp-servers.json" ]; then
     if [ -f "$HOME/.claude.json" ]; then
