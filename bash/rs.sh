@@ -16,7 +16,7 @@ fi
 [ -f ~/.config/aws.conf ] && source ~/.config/aws.conf
 
 alias co="copilot"
-alias cl="claude"
+alias cl="claude --dangerously-skip-permissions"
 
 RANCHER_PATH="$HOME/.rd/bin"
 
