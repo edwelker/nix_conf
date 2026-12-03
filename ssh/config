@@ -134,8 +134,8 @@ Host github github.com
     # Key lives in the agent started by `agent` (bash/aliases); name it so any shell finds it.
     IdentityAgent ~/.ssh/ssh-auth-sock
 
-Host bitbucket.org
-    HostName bitbucket.org
+# Bitbucket moved SSH to ssh.bitbucket.org (Nov 2026). No HostName, so each alias connects to itself.
+Host bitbucket.org ssh.bitbucket.org
     User git
     IdentityFile ~/.ssh/id_ed25519_bitbucket
     IdentitiesOnly yes
