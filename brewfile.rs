@@ -22,6 +22,7 @@ brew "biome"            # Fast Rust JS/TS/React linter + Sonar cognitive complex
 brew "gitleaks"         # Fast offline git-diff secret scanner
 brew "zizmor"           # Fast Rust GitHub Actions workflow security auditor
 brew "osv-scanner"      # Fast dependency CVE scanner (Python, JS/TS, Go)
+brew "govulncheck"      # Go vulnerability check (gocheck --deep, go-verify)
 brew "prek"             # Fast Rust drop-in runner for .pre-commit-config.yaml repos
 brew "shellcheck"       # Shell script static analysis (post-edit-check)
 brew "yamllint"         # YAML linter (post-edit-check)
