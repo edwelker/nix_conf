@@ -89,6 +89,7 @@ fi
 
 mkdir -p ~/bin
 safe_ln "${DOTDOT}/bin/mutate-check" ~/bin/mutate-check
+safe_ln "${DOTDOT}/bin/inbox-drop" ~/bin/inbox-drop
 
 # Inject MCP config into ~/.claude.json (the file Claude Code manages)
 if [ -f "$HOME/.claude/mcp-servers.json" ]; then

@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""Drop an item into a chief's inbox, or list what is waiting.
+
+    inbox-drop <chief> --topic "..." [--source eddie|chief|agent|script]
+               [--kind fix|decision|fyi] [--size S|M|L] [--from "..."]
+               [--body "..."] [--no-commit]
+    inbox-drop --list [<chief>]
+
+Root is ~/agent-inbox, overridable with --root or $AGENT_INBOX_DIR.
+Body comes from --body (pass "--body -" to read from stdin; default is empty).
+A commit stages and commits only the new file, never anything else.
+
+Exit codes:
+    0  ok
+    1  file written but git add/commit failed
+    2  usage error (bad chief, bad root, missing topic)
+"""
+
+import argparse
+import datetime
+import os
+import re
+import subprocess
+import sys
+import unicodedata
+from pathlib import Path
+
+SOURCES = ("eddie", "chief", "agent", "script")
+KINDS = ("fix", "decision", "fyi")
+SIZES = ("S", "M", "L")
+SOURCE_RANK = {"eddie": 0, "chief": 1, "agent": 2, "script": 2}
+KIND_RANK = {"fix": 0, "decision": 1, "fyi": 2}
+SIZE_RANK = {"S": 0, "M": 1, "L": 2}
+MISSING_RANK = 3
+SLUG_MAX = 50
+
+
+def die(message, code=2):
+    print(f"inbox-drop: {message}", file=sys.stderr)
+    sys.exit(code)
+
+
+def root_dir(arg):
+    root = Path(arg or os.environ.get("AGENT_INBOX_DIR") or "~/agent-inbox")
+    return root.expanduser()
+
+
+def valid_chiefs(root):
+    if not root.is_dir():
+        return []
+    return sorted(p.name for p in root.iterdir() if not p.name.startswith(".") and (p / "inbox").is_dir())
+
+
+def check_chief(root, chief):
+    chiefs = valid_chiefs(root)
+    if chief not in chiefs:
+        listing = ", ".join(chiefs) if chiefs else "(none)"
+        die(f"unknown chief {chief!r}. Valid chiefs: {listing}")
+    return root / chief / "inbox"
+
+
+def slugify(text):
+    ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-")
+    return slug[:SLUG_MAX].strip("-") or "item"
+
+
+def one_line(text):
+    return " ".join(text.split())
+
+
+def write_unique(inbox, date, slug, content):
+    n = 1
+    while True:
+        suffix = "" if n == 1 else f"-{n}"
+        path = inbox / f"{date}-{slug}{suffix}.md"
+        try:
+            with open(path, "x", encoding="utf-8") as fh:
+                fh.write(content)
+            return path
+        except FileExistsError:
+            n += 1
+
+
+def is_git_repo(root):
+    result = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--is-inside-work-tree"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.returncode == 0 and result.stdout.strip() == "true"
+
+
+def git_commit_only(root, chief, slug, path):
+    rel = os.path.relpath(path, root)
+    steps = (
+        ["git", "-C", str(root), "add", "--", rel],
+        ["git", "-C", str(root), "commit", "-m", f"{chief}: drop {slug}", "--", rel],
+    )
+    for cmd in steps:
+        result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if result.returncode != 0:
+            print(f"inbox-drop: {' '.join(cmd[3:5])} failed: {result.stderr.strip()}", file=sys.stderr)
+            return False
+    return True
+
+
+def drop(args, root):
+    if not args.chief:
+        die("missing <chief> (or use --list)")
+    inbox = check_chief(root, args.chief)
+    topic = one_line(args.topic or "")
+    if not topic:
+        die("--topic is required")
+    body = sys.stdin.read() if args.body == "-" else (args.body or "")
+    lines = [f"Source: {args.source}", f"Kind: {args.kind}", f"Size: {args.size}"]
+    from_value = one_line(args.from_ or "")
+    if from_value:
+        lines.append(f"From: {from_value}")
+    lines.append(f"Topic: {topic}")
+    content = "\n".join(lines) + "\n\n" + body.strip("\n") + "\n"
+
+    slug = slugify(topic)
+    date = datetime.date.today().isoformat()
+    path = write_unique(inbox, date, slug, content)
+    if not args.no_commit and is_git_repo(root) and not git_commit_only(root, args.chief, slug, path):
+        print(path)
+        return 1
+    print(path)
+    return 0
+
+
+def parse_header(path):
+    fields = {}
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return fields
+    for line in text.splitlines():
+        if not line.strip():
+            break
+        key, sep, value = line.partition(":")
+        if sep and key.strip().lower() in ("source", "kind", "size", "topic"):
+            fields.setdefault(key.strip().lower(), value.strip())
+    return fields
+
+
+def sort_key(item):
+    chief, path, fields = item
+    return (
+        SOURCE_RANK.get(fields.get("source", "").lower(), MISSING_RANK),
+        KIND_RANK.get(fields.get("kind", "").lower(), MISSING_RANK),
+        SIZE_RANK.get(fields.get("size", "").upper(), MISSING_RANK),
+        path.name,
+        chief,
+    )
+
+
+def list_items(args, root):
+    if args.chief:
+        check_chief(root, args.chief)
+        chiefs = [args.chief]
+    else:
+        chiefs = valid_chiefs(root)
+    items = [
+        (chief, path, parse_header(path))
+        for chief in chiefs
+        for path in (root / chief / "inbox").glob("*.md")
+        if path.is_file()
+    ]
+    items.sort(key=sort_key)
+    show_chief = not args.chief
+    print(f"{len(items)} waiting")
+    if not items:
+        return 0
+    rows = [
+        (
+            *((chief,) if show_chief else ()),
+            fields.get("source") or "-",
+            f"{fields.get('kind') or '-'}/{fields.get('size') or '-'}",
+            fields.get("topic") or "-",
+            path.name,
+        )
+        for chief, path, fields in items
+    ]
+    headers = (*(("Chief",) if show_chief else ()), "Source", "Kind/Size", "Topic", "File")
+    widths = [max(len(r[i]) for r in [headers, *rows]) for i in range(len(headers))]
+    for row in [headers, *rows]:
+        print("  ".join(row[i].ljust(widths[i]) for i in range(len(widths))).rstrip())
+    return 0
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog="inbox-drop", description="Drop an item into a chief's inbox, or list.")
+    parser.add_argument("chief", nargs="?", help="chief directory under the root")
+    parser.add_argument("--list", action="store_true", help="list waiting items instead of dropping")
+    parser.add_argument("--root", help="inbox root (default $AGENT_INBOX_DIR or ~/agent-inbox)")
+    parser.add_argument("--topic", help="one-line topic (required when dropping)")
+    parser.add_argument("--source", choices=SOURCES, default="agent")
+    parser.add_argument("--kind", choices=KINDS, default="fix")
+    parser.add_argument("--size", choices=SIZES, default="S")
+    parser.add_argument("--from", dest="from_", default="", help="who or what is dropping this")
+    parser.add_argument("--body", help="body text (use '-' to read from stdin)")
+    parser.add_argument("--no-commit", action="store_true", help="write the file without git add/commit")
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    root = root_dir(args.root)
+    if not root.is_dir():
+        die(f"root directory not found: {root}")
+    if args.list:
+        return list_items(args, root)
+    return drop(args, root)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
