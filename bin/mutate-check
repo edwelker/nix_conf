@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""Run a test command against a temporarily mutated file, then restore it.
+
+    mutate-check <file> --replace <old> <new> -- <test cmd...>
+    mutate-check <file> --patch <patch-file> -- <test cmd...>
+
+The file is copied aside before the mutation and always restored byte-for-byte
+from that copy (also on Ctrl-C, SIGTERM and SIGHUP). It never uses
+`git checkout`, `git restore` or `git stash`, so uncommitted work is safe.
+
+Exit codes:
+    0  KILLED    test command failed under the mutation (the good outcome)
+    1  SURVIVED  test command passed under the mutation (a test gap)
+    2  usage error, bad/ambiguous match, patch failure, interruption,
+       or the restore check failed
+"""
+
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+KILLED, SURVIVED, ERROR = 0, 1, 2
+TAIL_LINES = 20
+HANDLED_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+USAGE = (
+    "usage: mutate-check <file> --replace <old> <new> -- <test cmd...>\n"
+    "       mutate-check <file> --patch <patch-file> -- <test cmd...>"
+)
+
+
+class UsageError(Exception):
+    pass
+
+
+class MutationError(Exception):
+    pass
+
+
+class Interrupted(Exception):
+    pass
+
+
+def parse_args(argv):
+    """Positional parse so <old>/<new> may be any text, including leading dashes."""
+    if not argv or argv[0] in ("-h", "--help"):
+        raise UsageError("")
+    target, rest = argv[0], argv[1:]
+    if not rest or rest[0] not in ("--replace", "--patch"):
+        raise UsageError("expected --replace <old> <new> or --patch <patch-file> after <file>")
+    mode = rest[0]
+    count = 2 if mode == "--replace" else 1
+    operands, rest = rest[1 : 1 + count], rest[1 + count :]
+    if len(operands) != count:
+        raise UsageError(f"{mode} needs {count} argument(s)")
+    if not rest or rest[0] != "--":
+        raise UsageError("put `--` before the test command")
+    cmd = rest[1:]
+    if not cmd:
+        raise UsageError("missing test command after `--`")
+    return target, mode, operands, cmd
+
+
+def git(cwd, *args):
+    """Return git stdout, or None when cwd is not inside a git work tree."""
+    env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(cwd), *args], capture_output=True, env=env, check=False
+        )
+    except OSError:
+        return None
+    return proc.stdout if proc.returncode == 0 else None
+
+
+def git_snapshot(cwd):
+    if git(cwd, "rev-parse", "--is-inside-work-tree") is None:
+        return None
+    flags = ("--no-color", "--no-ext-diff")
+    return (
+        git(cwd, "diff", "--stat", *flags),
+        git(cwd, "diff", "--binary", *flags),
+    )
+
+
+def find_unique(data, old):
+    """Index of the only occurrence of old in data, counting overlaps."""
+    first = data.find(old)
+    if first == -1:
+        raise MutationError("<old> text not found in file (0 matches); nothing was changed")
+    if data.find(old, first + 1) != -1:
+        total, pos = 0, data.find(old)
+        while pos != -1:
+            total += 1
+            pos = data.find(old, pos + 1)
+        raise MutationError(
+            f"<old> text is ambiguous ({total} matches); make it unique. Nothing was changed"
+        )
+    return first
+
+
+def apply_replace(target, old, new):
+    old_b, new_b = os.fsencode(old), os.fsencode(new)
+    if not old_b:
+        raise MutationError("<old> must not be empty")
+    if old_b == new_b:
+        raise MutationError("<old> and <new> are identical; that is not a mutation")
+    data = Path(target).read_bytes()
+    idx = find_unique(data, old_b)
+    Path(target).write_bytes(data[:idx] + new_b + data[idx + len(old_b) :])
+
+
+def apply_patch(target, patch_file):
+    patch_path = Path(patch_file)
+    if not patch_path.is_file():
+        raise MutationError(f"patch file not found: {patch_file}")
+    before = Path(target).read_bytes()
+    proc = subprocess.run(
+        [
+            "patch", "-p0", "--batch", "--no-backup-if-mismatch",
+            "-r", "-", "-i", str(patch_path.resolve()), target,
+        ],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    if proc.returncode != 0:
+        raise MutationError(f"patch failed (exit {proc.returncode}):\n{proc.stdout}{proc.stderr}")
+    if Path(target).read_bytes() == before:
+        raise MutationError("patch applied but did not change the file")
+
+
+def stop_process_group(proc):
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+    proc.wait()
+
+
+def run_tests(cmd):
+    """Run the test command in its own process group; return (exit code, output)."""
+    try:
+        proc = subprocess.Popen(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True
+        )
+    except OSError as exc:
+        raise MutationError(f"cannot run test command {cmd[0]!r}: {exc}") from exc
+    try:
+        out, _ = proc.communicate()
+    except BaseException:
+        stop_process_group(proc)
+        raise
+    return proc.returncode, out.decode(errors="replace")
+
+
+def tail(text, lines=TAIL_LINES):
+    kept = text.rstrip("\n").splitlines()[-lines:]
+    return "\n".join(kept)
+
+
+def restore(target, backup, pre_snapshot):
+    """Restore target from backup and verify. Returns a list of problems."""
+    problems = []
+    try:
+        shutil.copy2(backup, target)
+        if Path(target).read_bytes() != Path(backup).read_bytes():
+            problems.append(f"{target} does not match its backup after restore")
+    except OSError as exc:
+        problems.append(f"could not restore {target}: {exc}")
+    if pre_snapshot is not None:
+        post = git_snapshot(Path(target).resolve().parent)
+        if post != pre_snapshot:
+            problems.append("`git diff` differs from its pre-mutation state")
+    return problems
+
+
+def main(argv):
+    try:
+        target, mode, operands, cmd = parse_args(argv)
+    except UsageError as exc:
+        if str(exc):
+            print(f"mutate-check: {exc}", file=sys.stderr)
+        print(USAGE, file=sys.stderr)
+        return ERROR
+    if not Path(target).is_file():
+        print(f"mutate-check: not a regular file: {target}", file=sys.stderr)
+        return ERROR
+
+    pre_snapshot = git_snapshot(Path(target).resolve().parent)
+    result, message, output = ERROR, "", ""
+
+    def on_signal(signum, _frame):
+        raise Interrupted(signal.Signals(signum).name)
+
+    with tempfile.TemporaryDirectory(prefix="mutate-check-") as tmp:
+        backup = Path(tmp) / "backup"
+        shutil.copy2(target, backup)
+        original_handlers = {}
+        try:
+            for sig in HANDLED_SIGNALS:
+                original_handlers[sig] = signal.signal(sig, on_signal)
+            if mode == "--replace":
+                apply_replace(target, *operands)
+            else:
+                apply_patch(target, operands[0])
+            code, output = run_tests(cmd)
+            if code == 0:
+                result, message = SURVIVED, "SURVIVED: test passed under mutation"
+            else:
+                result, message = KILLED, f"KILLED: test failed under mutation (exit {code})"
+        except MutationError as exc:
+            result, message = ERROR, f"mutate-check: {exc}"
+        except Interrupted as exc:
+            result, message = ERROR, f"mutate-check: interrupted by {exc}; restoring file"
+        finally:
+            for sig in HANDLED_SIGNALS:
+                signal.signal(sig, signal.SIG_IGN)
+            problems = restore(target, backup, pre_snapshot)
+            if problems:
+                kept = Path(tempfile.mkdtemp(prefix="mutate-check-kept-")) / "backup"
+                shutil.copy2(backup, kept)
+            for sig, handler in original_handlers.items():
+                signal.signal(sig, handler)
+
+    if problems:
+        for problem in problems:
+            print(f"mutate-check: RESTORE FAILED: {problem}", file=sys.stderr)
+        print(
+            f"mutate-check: the pre-mutation copy of {target} is kept at {kept}",
+            file=sys.stderr,
+        )
+        return ERROR
+    if result == KILLED and output:
+        print(tail(output), file=sys.stderr)
+    print(message, file=sys.stderr if result == ERROR else sys.stdout)
+    return result
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
