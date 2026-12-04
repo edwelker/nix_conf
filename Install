@@ -82,6 +82,13 @@ if [ -f "$HOME/.claude/skills/go-verify/check.py" ]; then
     safe_ln "$HOME/.claude/skills/go-verify/check.py" ~/bin/gocheck
 fi
 
+# PreToolUse safety hook for Claude Code, Copilot CLI and Antigravity. The hooks call the absolute
+# path below, because ~/go/bin is only on PATH in interactive shells.
+if [ -f "$HOME/.claude/hooks/pre-tool-guard/go.mod" ] && command -v go >/dev/null 2>&1; then
+    (cd "$HOME/.claude/hooks/pre-tool-guard" && GOBIN="$HOME/go/bin" go install .) \
+        || echo "WARN: pre-tool-guard build failed; hooks fall back to the Python guard" >&2
+fi
+
 if [ -f "$HOME/.claude/skills/github/pr-worktree.py" ]; then
     mkdir -p ~/bin
     safe_ln "$HOME/.claude/skills/github/pr-worktree.py" ~/bin/pr-worktree

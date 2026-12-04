@@ -104,4 +104,5 @@ cask "1password-cli"
 brew "lychee"
 brew "zk"
 brew "lefthook"
+brew "golangci-lint"    # Go linter (lockkeeper, go-verify, ~/.claude pre-tool-guard commit hook)
 cask "macdown-3000"
