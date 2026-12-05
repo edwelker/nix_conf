@@ -61,6 +61,20 @@ if [[ "$clone_choice" =~ ^[Yy]$ ]]; then
     else
         git -C "$HOME/.claude" pull --ff-only 2>/dev/null || true
     fi
+    # AI tool config source: the rulesync branch, as a worktree of ~/.claude
+    if [ ! -e "$HOME/rulesync" ]; then
+        git -C "$HOME/.claude" worktree add "$HOME/rulesync" rulesync
+    else
+        git -C "$HOME/rulesync" pull --ff-only 2>/dev/null || true
+    fi
+fi
+
+if [ -x "$HOME/rulesync/install" ]; then
+    if command -v rulesync >/dev/null 2>&1; then
+        "$HOME/rulesync/install" || echo "WARN: ~/rulesync/install failed" >&2
+    else
+        echo "Note: brew install rulesync, then run ~/rulesync/install for AI tool config."
+    fi
 fi
 
 if [ -f "$HOME/.claude/CLAUDE.md" ]; then
