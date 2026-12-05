@@ -55,6 +55,7 @@ brew "poppler"
 brew "ghostscript"
 brew "pandoc"
 brew "rtk"
+brew "rulesync"    # writes AI tool config from ~/rulesync (./install)
 
 # Fonts (Now part of homebrew/cask)
 cask "font-cozette"
