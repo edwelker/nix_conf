@@ -4,11 +4,19 @@
     inbox-drop <chief> --topic "..." [--source eddie|chief|agent|script]
                [--kind fix|decision|fyi] [--size S|M|L] [--from "..."]
                [--body "..."] [--no-commit]
+    inbox-drop <chief> --outbox [--to <name>] --topic "..." [--body "..."]
+               [--no-commit]
     inbox-drop --list [<chief>]
 
 Root is ~/agent-inbox, overridable with --root or $AGENT_INBOX_DIR.
 Body comes from --body (pass "--body -" to read from stdin; default is empty).
 A commit stages and commits only the new file, never anything else.
+
+An outbox note is a standing message FROM a chief TO whoever writes to it
+(--to defaults to "all"). It is written to <chief>/outbox/. Every inbox drop
+prints the chief's matching notes to stderr (To is "all", or matches --source
+or --from), so senders see them without having to look. --source, --kind and
+--size are ignored for outbox notes. --list also shows each chief's outbox.
 
 Exit codes:
     0  ok
@@ -48,7 +56,11 @@ def root_dir(arg):
 def valid_chiefs(root):
     if not root.is_dir():
         return []
-    return sorted(p.name for p in root.iterdir() if not p.name.startswith(".") and (p / "inbox").is_dir())
+    return sorted(
+        p.name
+        for p in root.iterdir()
+        if not p.name.startswith(".") and (p / "inbox").is_dir()
+    )
 
 
 def check_chief(root, chief):
@@ -92,43 +104,116 @@ def is_git_repo(root):
     return result.returncode == 0 and result.stdout.strip() == "true"
 
 
-def git_commit_only(root, chief, slug, path):
+def git_commit_only(root, message, path):
     rel = os.path.relpath(path, root)
     steps = (
         ["git", "-C", str(root), "add", "--", rel],
-        ["git", "-C", str(root), "commit", "-m", f"{chief}: drop {slug}", "--", rel],
+        ["git", "-C", str(root), "commit", "-m", message, "--", rel],
     )
     for cmd in steps:
         result = subprocess.run(cmd, capture_output=True, text=True, check=False)
         if result.returncode != 0:
-            print(f"inbox-drop: {' '.join(cmd[3:5])} failed: {result.stderr.strip()}", file=sys.stderr)
+            print(
+                f"inbox-drop: {' '.join(cmd[3:5])} failed: {result.stderr.strip()}",
+                file=sys.stderr,
+            )
             return False
     return True
+
+
+def read_note(path):
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    head, _, body = text.partition("\n\n")
+    fields = {
+        key.strip().lower(): value.strip()
+        for key, _, value in (ln.partition(":") for ln in head.splitlines())
+    }
+    return {
+        "topic": fields.get("topic") or path.stem,
+        "to": fields.get("to") or "all",
+        "body": body.strip("\n"),
+    }
+
+
+def outbox_notes(root, chief):
+    paths = sorted((root / chief / "outbox").glob("*.md"))
+    return [note for note in map(read_note, paths) if note]
+
+
+def note_matches(note, source, from_value):
+    to = note["to"].lower()
+    return to == "all" or to == source.lower() or to in from_value.lower()
+
+
+def format_notes(chief, notes):
+    lines = [f"Notes from {chief} for senders (please follow):"]
+    for note in notes:
+        lines.append(f"- {note['topic']}")
+        lines.extend(f"  {line}" if line else "" for line in note["body"].splitlines())
+    return "\n".join(lines)
+
+
+def show_notes_for_sender(root, chief, source, from_value):
+    notes = [
+        n for n in outbox_notes(root, chief) if note_matches(n, source, from_value)
+    ]
+    if notes:
+        print(format_notes(chief, notes), file=sys.stderr)
+
+
+def read_body(args):
+    return sys.stdin.read() if args.body == "-" else (args.body or "")
+
+
+def require_topic(args):
+    topic = one_line(args.topic or "")
+    if not topic:
+        die("--topic is required")
+    return topic
+
+
+def write_and_commit(args, root, directory, content, topic, verb):
+    slug = slugify(topic)
+    path = write_unique(directory, datetime.date.today().isoformat(), slug, content)
+    committed = (
+        args.no_commit
+        or not is_git_repo(root)
+        or git_commit_only(root, f"{args.chief}: {verb} {slug}", path)
+    )
+    print(path)
+    return 0 if committed else 1
 
 
 def drop(args, root):
     if not args.chief:
         die("missing <chief> (or use --list)")
     inbox = check_chief(root, args.chief)
-    topic = one_line(args.topic or "")
-    if not topic:
-        die("--topic is required")
-    body = sys.stdin.read() if args.body == "-" else (args.body or "")
+    topic = require_topic(args)
+    body = read_body(args)
     lines = [f"Source: {args.source}", f"Kind: {args.kind}", f"Size: {args.size}"]
     from_value = one_line(args.from_ or "")
     if from_value:
         lines.append(f"From: {from_value}")
     lines.append(f"Topic: {topic}")
     content = "\n".join(lines) + "\n\n" + body.strip("\n") + "\n"
+    show_notes_for_sender(root, args.chief, args.source, from_value)
+    return write_and_commit(args, root, inbox, content, topic, "drop")
 
-    slug = slugify(topic)
-    date = datetime.date.today().isoformat()
-    path = write_unique(inbox, date, slug, content)
-    if not args.no_commit and is_git_repo(root) and not git_commit_only(root, args.chief, slug, path):
-        print(path)
-        return 1
-    print(path)
-    return 0
+
+def outbox_note(args, root):
+    if not args.chief:
+        die("missing <chief> (or use --list)")
+    check_chief(root, args.chief)
+    topic = require_topic(args)
+    to = one_line(args.to) or "all"
+    outbox = root / args.chief / "outbox"
+    outbox.mkdir(exist_ok=True)
+    body = read_body(args).strip("\n")
+    content = f"From: {args.chief}\nTo: {to}\nTopic: {topic}\n\n{body}\n"
+    return write_and_commit(args, root, outbox, content, topic, "outbox")
 
 
 def parse_header(path):
@@ -157,6 +242,41 @@ def sort_key(item):
     )
 
 
+def print_table(items, show_chief):
+    print(f"{len(items)} waiting")
+    if not items:
+        return
+    rows = [
+        (
+            *((chief,) if show_chief else ()),
+            fields.get("source") or "-",
+            f"{fields.get('kind') or '-'}/{fields.get('size') or '-'}",
+            fields.get("topic") or "-",
+            path.name,
+        )
+        for chief, path, fields in items
+    ]
+    headers = (
+        *(("Chief",) if show_chief else ()),
+        "Source",
+        "Kind/Size",
+        "Topic",
+        "File",
+    )
+    widths = [max(len(r[i]) for r in [headers, *rows]) for i in range(len(headers))]
+    for row in [headers, *rows]:
+        print("  ".join(row[i].ljust(widths[i]) for i in range(len(widths))).rstrip())
+
+
+def print_outboxes(root, chiefs):
+    for chief in chiefs:
+        notes = outbox_notes(root, chief)
+        if notes:
+            print(f"{chief} outbox: {len(notes)} note(s)")
+            for note in notes:
+                print(f"  - {note['topic']} (to {note['to']})")
+
+
 def list_items(args, root):
     if args.chief:
         check_chief(root, args.chief)
@@ -170,39 +290,41 @@ def list_items(args, root):
         if path.is_file()
     ]
     items.sort(key=sort_key)
-    show_chief = not args.chief
-    print(f"{len(items)} waiting")
-    if not items:
-        return 0
-    rows = [
-        (
-            *((chief,) if show_chief else ()),
-            fields.get("source") or "-",
-            f"{fields.get('kind') or '-'}/{fields.get('size') or '-'}",
-            fields.get("topic") or "-",
-            path.name,
-        )
-        for chief, path, fields in items
-    ]
-    headers = (*(("Chief",) if show_chief else ()), "Source", "Kind/Size", "Topic", "File")
-    widths = [max(len(r[i]) for r in [headers, *rows]) for i in range(len(headers))]
-    for row in [headers, *rows]:
-        print("  ".join(row[i].ljust(widths[i]) for i in range(len(widths))).rstrip())
+    print_table(items, show_chief=not args.chief)
+    print_outboxes(root, chiefs)
     return 0
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(prog="inbox-drop", description="Drop an item into a chief's inbox, or list.")
+    parser = argparse.ArgumentParser(
+        prog="inbox-drop", description="Drop an item into a chief's inbox, or list."
+    )
     parser.add_argument("chief", nargs="?", help="chief directory under the root")
-    parser.add_argument("--list", action="store_true", help="list waiting items instead of dropping")
-    parser.add_argument("--root", help="inbox root (default $AGENT_INBOX_DIR or ~/agent-inbox)")
+    parser.add_argument(
+        "--list", action="store_true", help="list waiting items instead of dropping"
+    )
+    parser.add_argument(
+        "--root", help="inbox root (default $AGENT_INBOX_DIR or ~/agent-inbox)"
+    )
     parser.add_argument("--topic", help="one-line topic (required when dropping)")
     parser.add_argument("--source", choices=SOURCES, default="agent")
     parser.add_argument("--kind", choices=KINDS, default="fix")
     parser.add_argument("--size", choices=SIZES, default="S")
-    parser.add_argument("--from", dest="from_", default="", help="who or what is dropping this")
+    parser.add_argument(
+        "--from", dest="from_", default="", help="who or what is dropping this"
+    )
     parser.add_argument("--body", help="body text (use '-' to read from stdin)")
-    parser.add_argument("--no-commit", action="store_true", help="write the file without git add/commit")
+    parser.add_argument(
+        "--no-commit", action="store_true", help="write the file without git add/commit"
+    )
+    parser.add_argument(
+        "--outbox",
+        action="store_true",
+        help="write a standing note from the chief to senders",
+    )
+    parser.add_argument(
+        "--to", default="all", help="who an outbox note is for (default all)"
+    )
     return parser
 
 
@@ -214,6 +336,8 @@ def main(argv=None):
         die(f"root directory not found: {root}")
     if args.list:
         return list_items(args, root)
+    if args.outbox:
+        return outbox_note(args, root)
     return drop(args, root)
 
 
