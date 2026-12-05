@@ -15,7 +15,8 @@ fi
 [ -f ~/.config/datadog.conf ] && source ~/.config/datadog.conf
 [ -f ~/.config/aws.conf ] && source ~/.config/aws.conf
 
-alias co="copilot"
+# --add-dir lets unattended sessions read sibling repos without a prompt that nobody answers.
+alias co="copilot --add-dir ~/code/python"
 alias cl="claude --dangerously-skip-permissions"
 
 RANCHER_PATH="$HOME/.rd/bin"
