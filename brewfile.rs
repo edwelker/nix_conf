@@ -1,6 +1,7 @@
 # work
 brew "python@3.9"
 brew "postgresql@16"
+brew "libpq"            # pg_config for psycopg2 builds (pycheck)
 brew "uv"
 brew "sentry-cli"
 brew "jira-cli"
