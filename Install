@@ -96,11 +96,16 @@ if [ -f "$HOME/.claude/skills/go-verify/check.py" ]; then
     safe_ln "$HOME/.claude/skills/go-verify/check.py" ~/bin/gocheck
 fi
 
-# PreToolUse safety hook for Claude Code, Copilot CLI and Antigravity. The hooks call the absolute
-# path below, because ~/go/bin is only on PATH in interactive shells.
-if [ -f "$HOME/.claude/hooks/pre-tool-guard/go.mod" ] && command -v go >/dev/null 2>&1; then
-    (cd "$HOME/.claude/hooks/pre-tool-guard" && GOBIN="$HOME/go/bin" go install .) \
-        || echo "WARN: pre-tool-guard build failed; hooks fall back to the Python guard" >&2
+# Our Go tools (pre-tool-guard, lockkeeper, brag, ...), listed in ~/.claude/hooks/go-tools.list.
+# run-go-tool.sh also rebuilds them on demand; building here just saves the first call the wait.
+go_tools="$HOME/.claude/hooks/go-tools.list"
+if [ -r "$go_tools" ] && command -v go >/dev/null 2>&1; then
+    while read -r name src pkg; do
+        case $name in '' | '#'*) continue ;; esac
+        [ -f "$HOME/$src/go.mod" ] || continue
+        (cd "$HOME/$src" && GOBIN="$HOME/go/bin" go install "${pkg:-.}") \
+            || echo "WARN: $name build failed; run-go-tool.sh will retry on first use" >&2
+    done <"$go_tools"
 fi
 
 if [ -f "$HOME/.claude/skills/github/pr-worktree.py" ]; then
