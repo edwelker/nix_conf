@@ -1,4 +1,7 @@
-export PYTHONDONTWRITEBYTECODE=1
+# Compiled bytecode goes to one cache folder, not __pycache__ dirs in repos.
+# Roughly halves pytest startup (2.5 s -> 1.2 s measured in inventory).
+export PYTHONPYCACHEPREFIX="$HOME/.cache/pycache"
+unset PYTHONDONTWRITEBYTECODE
 export PYTHONWARNINGS="ignore"
 
 # pipsi
