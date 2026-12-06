@@ -16,7 +16,7 @@ fi
 [ -f ~/.config/aws.conf ] && source ~/.config/aws.conf
 
 # --add-dir lets unattended sessions read sibling repos without a prompt that nobody answers.
-alias co="copilot --add-dir ~/code/python"
+alias co="copilot --add-dir ~/code/python --add-dir ~/agent-inbox --add-dir ~/.claude --add-dir ~/.rulesync --add-dir ~/.copilot"
 alias cl="claude"
 # alias cl="claude --dangerously-skip-permissions"
 
