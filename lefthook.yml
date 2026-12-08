@@ -22,3 +22,10 @@ pre-commit:
             exit 1
           fi
         fi
+    author-email:
+      run: |
+        email=$(git var GIT_AUTHOR_IDENT | sed -E 's/.*<([^>]*)>.*/\1/')
+        if [ "$email" != "eddie.welker@gmail.com" ]; then
+          echo "author email check failed: this public repo takes commits from the personal email only (see git/gitconfig)" >&2
+          exit 1
+        fi

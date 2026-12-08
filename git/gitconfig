@@ -177,3 +177,14 @@
 # Override identity for work folder
 [includeIf "gitdir:~/code/"]
     path = ~/bin/nix_conf/rs/.gitconfig
+
+# Repos on Eddie's own GitHub account always use the personal email, even under ~/code.
+# Must stay after the ~/code include: the last include wins. Works on any machine.
+[includeIf "hasconfig:remote.*.url:git@github.com:edwelker/**"]
+    path = ~/bin/nix_conf/git/personal.gitconfig
+[includeIf "hasconfig:remote.*.url:https://github.com/edwelker/**"]
+    path = ~/bin/nix_conf/git/personal.gitconfig
+[includeIf "hasconfig:remote.*.url:ssh://git@github.com/edwelker/**"]
+    path = ~/bin/nix_conf/git/personal.gitconfig
+[includeIf "hasconfig:remote.*.url:git@github:edwelker/**"]
+    path = ~/bin/nix_conf/git/personal.gitconfig
