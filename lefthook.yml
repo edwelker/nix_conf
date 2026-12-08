@@ -29,3 +29,9 @@ pre-commit:
           echo "author email check failed: this public repo takes commits from the personal email only (see git/gitconfig)" >&2
           exit 1
         fi
+
+commit-msg:
+  commands:
+    no-ai-coauthor:
+      # Public repo: drop AI co-author trailers (Claude, Copilot) from the message.
+      run: perl -i -ne 'print unless /^co-authored-by:.*(claude|copilot|anthropic)/i' {1}
