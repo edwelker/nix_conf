@@ -107,6 +107,7 @@ brew "zk"
 brew "lefthook"
 brew "golangci-lint"    # Go linter (lockkeeper, go-verify, ~/.claude pre-tool-guard commit hook)
 brew "gopls"            # Go language server (one-shot references & call_hierarchy queries)
+brew "typescript-language-server"  # TS/React language server for the Claude Code typescript-lsp plugin
 cask "macdown-3000"
 brew "gitleaks"         # Fast offline git-diff secret scanner (commit-time guard)
 brew "git-filter-repo"  # History rewriting (path/text scrubs)
