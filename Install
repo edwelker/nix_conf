@@ -114,9 +114,6 @@ if [ -f "$HOME/.claude/skills/github/pr-worktree.py" ]; then
 fi
 
 mkdir -p ~/bin
-safe_ln "${DOTDOT}/bin/mutate-check" ~/bin/mutate-check
-safe_ln "${DOTDOT}/bin/inbox-drop" ~/bin/inbox-drop
-safe_ln "${DOTDOT}/bin/chief" ~/bin/chief
 
 # Inject MCP config into ~/.claude.json (the file Claude Code manages)
 if [ -f "$HOME/.claude/mcp-servers.json" ]; then
@@ -154,11 +151,6 @@ if [[ -d "${DOTDOT}/.git" ]]; then
             base16-iterm2 \
             syntax-highlighting \
             misc_submodules/fzf-git.sh 2>/dev/null || echo "Warning: Failed to update public submodules" >&2
-
-        if [[ "$clone_choice" =~ ^[Yy]$ ]]; then
-            echo "Updating private submodules..."
-            git -C "${DOTDOT}" submodule update --init claude-config 2>/dev/null || echo "Warning: Failed to update private submodules" >&2
-        fi
     fi
 fi
 

@@ -20,7 +20,6 @@ brew "yq"               # YAML/XML processor (jq for YAML)
 brew "pyrefly"          # Fast Rust Python type checker
 brew "vulture"          # High-confidence dead code detection
 brew "biome"            # Fast Rust JS/TS/React linter + Sonar cognitive complexity
-brew "gitleaks"         # Fast offline git-diff secret scanner
 brew "zizmor"           # Fast Rust GitHub Actions workflow security auditor
 brew "osv-scanner"      # Fast dependency CVE scanner (Python, JS/TS, Go)
 brew "govulncheck"      # Go vulnerability check (gocheck --deep, go-verify)
