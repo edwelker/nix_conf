@@ -77,6 +77,9 @@ if [ -x "$HOME/rulesync/install" ]; then
     fi
 fi
 
+# Commit-time secret and privacy guard (lefthook.yml)
+command -v lefthook >/dev/null && (cd "$DOTDOT" && lefthook install)
+
 if [ -f "$HOME/.claude/CLAUDE.md" ]; then
     safe_ln "$HOME/.claude/CLAUDE.md" ~/CLAUDE.md
 fi
