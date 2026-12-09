@@ -8,6 +8,7 @@ brew "jira-cli"
 brew "circleci"
 brew "direnv"
 brew "pulumi"
+brew "git-cliff"        # Changelog generator from commit and PR titles
 
 # Structural code analysis (like ast-grep)
 brew "semgrep"          # Pattern-based security/code analysis
