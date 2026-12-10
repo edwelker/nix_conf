@@ -9,6 +9,15 @@ brew "circleci"
 brew "direnv"
 brew "pulumi"
 brew "git-cliff"        # Changelog generator from commit and PR titles
+brew "awscli"
+brew "jfrog-cli"        # Artifactory CLI
+brew "mkcert"           # Locally trusted dev certificates
+brew "nss"              # Lets mkcert trust its CA in Firefox
+brew "playwright-cli"
+brew "poetry"
+brew "tfenv"            # Terraform version manager
+tap "omar16100/atlassian-cli"
+brew "omar16100/atlassian-cli/atlassian-cli"
 
 # Structural code analysis (like ast-grep)
 brew "semgrep"          # Pattern-based security/code analysis
@@ -39,6 +48,7 @@ brew "miller"           # CSV/JSON/TSV data processor
 cask "plexamp"
 cask "claude-code"
 cask "copilot-cli"
+cask "slack"
 cask "visual-studio-code"
 cask "rancher"
 cask "session-manager-plugin" # aws session manager
