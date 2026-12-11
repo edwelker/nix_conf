@@ -6,4 +6,8 @@ fi
 if [ -f "/tmp/greendot.${USER}.pid" ] && kill -0 "$(cat "/tmp/greendot.${USER}.pid")" 2>/dev/null; then
     out+="#[fg=color42]●#[default] "
 fi
-[ -n "$out" ] && printf ' %s' "$out"
+if [ -n "$out" ]; then
+    printf ' %s' "$out"
+fi
+# tmux 3.8 reports any #() job that exits non-zero, so always succeed.
+exit 0
