@@ -24,6 +24,13 @@ RANCHER_PATH="$HOME/.rd/bin"
 
 export PATH="$RANCHER_PATH:$PG_PATH:$PATH"
 
+# Go's post-quantum TLS key exchange (X25519MLKEM768) hangs about 1 in 4 connections over the
+# work VPN, so Go tools (gh, lockkeeper) fall back to plain X25519.
+case ",${GODEBUG}," in
+    *,tlsmlkem=*) ;;
+    *) export GODEBUG="${GODEBUG:+$GODEBUG,}tlsmlkem=0" ;;
+esac
+
 # direnv
 eval "$(direnv hook bash)"
 
