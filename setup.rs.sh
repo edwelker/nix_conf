@@ -39,3 +39,14 @@ if command -v npm >/dev/null 2>&1; then
 else
     echo "Warning: npm not found; skipping knip install." >&2
 fi
+
+# TypeScript 5 tsserver for the local typescript-lsp plugin (brew only ships TypeScript 7, which has no tsserver)
+ts_fallback="${HOME}/.local/share/tsserver-fallback"
+if [ -f "${ts_fallback}/node_modules/typescript/lib/tsserver.js" ]; then
+    echo "Already installed: tsserver fallback"
+elif command -v npm >/dev/null 2>&1; then
+    echo "Installing TypeScript 5 tsserver fallback..."
+    npm install --prefix "$ts_fallback" typescript@5
+else
+    echo "Warning: npm not found; skipping tsserver fallback install." >&2
+fi
