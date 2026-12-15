@@ -57,8 +57,6 @@ brew "pandoc"
 brew "rtk"
 brew "rulesync"    # writes AI tool config from ~/rulesync (./install)
 brew "pass"        # Unix password manager
-tap "mkchoi212/fac"
-brew "mkchoi212/fac/fac"  # git merge conflict resolver
 
 # Fonts (Now part of homebrew/cask)
 cask "font-cozette"

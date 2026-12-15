@@ -16,8 +16,6 @@ brew "nss"              # Lets mkcert trust its CA in Firefox
 brew "playwright-cli"
 brew "poetry"
 brew "tfenv"            # Terraform version manager
-tap "omar16100/atlassian-cli"
-brew "omar16100/atlassian-cli/atlassian-cli"
 
 # Structural code analysis (like ast-grep)
 brew "semgrep"          # Pattern-based security/code analysis
