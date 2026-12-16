@@ -1,5 +1,6 @@
 set -o vi
-set -o noclobber
+# Disabled: causes friction with scripts and coding agents redirecting to mktemp files.
+# set -o noclobber
 shopt -s histreedit
 
 #lang/locale settings
