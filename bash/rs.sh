@@ -18,6 +18,7 @@ fi
 # --add-dir lets unattended sessions read sibling repos without a prompt that nobody answers.
 alias co="copilot --add-dir ~/code/python --add-dir ~/agent-inbox --add-dir ~/.claude --add-dir ~/.rulesync --add-dir ~/.copilot"
 alias cl="claude"
+alias lk="lockkeeper"
 # alias cl="claude --dangerously-skip-permissions"
 
 RANCHER_PATH="$HOME/.rd/bin"
