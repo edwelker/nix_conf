@@ -100,7 +100,10 @@ run_check() {
   local reason
   reason=$(error_code_of "$out")
   echo "npm auth: FAILED (${reason:-exit status $status})"
-  echo "Stop and ask the owner to refresh the registry key; do not work around it."
+  case "$reason" in
+    E401 | E403) echo "Stop and ask the owner to refresh the registry key; do not work around it." ;;
+    *) echo "Stop and ask the owner: the registry check failed, so installs will fail too; do not work around it." ;;
+  esac
   return 1
 }
 

@@ -31,6 +31,10 @@ if [ "${NPM_STUB_FAIL-}" = 1 ]; then
   echo "npm error Unable to authenticate, token=leaky-value" >&2
   exit 1
 fi
+if [ "${NPM_STUB_FAIL-}" = 2 ]; then
+  echo "npm error code ENOTFOUND" >&2
+  exit 1
+fi
 echo "1.2.3"
 EOF
 chmod +x "$STUB_DIR/npm"
@@ -126,6 +130,12 @@ assert_eq "E401 exits 1" "1" "$status"
 assert_contains "E401 reported" "$(cat "$WORK/out")" "npm auth: FAILED (E401)"
 assert_contains "stop-and-ask line printed" "$(cat "$WORK/out")" "Stop and ask the owner to refresh the registry key"
 assert_lacks "npm's other output not echoed" "$(cat "$WORK/out")" "leaky-value"
+
+NPM_STUB_FAIL=2 "$SCRIPT" --check >"$WORK/out" 2>&1 && status=0 || status=$?
+assert_eq "ENOTFOUND exits 1" "1" "$status"
+assert_contains "ENOTFOUND reported" "$(cat "$WORK/out")" "npm auth: FAILED (ENOTFOUND)"
+assert_contains "non-auth failure says stop" "$(cat "$WORK/out")" "Stop and ask the owner"
+assert_lacks "non-auth failure does not blame the key" "$(cat "$WORK/out")" "refresh the registry key"
 
 unset NPM_REGISTRY_AUTH
 "$SCRIPT" --check >"$WORK/out" 2>&1 && status=0 || status=$?
