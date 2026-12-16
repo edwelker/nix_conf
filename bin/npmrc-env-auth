@@ -1,0 +1,198 @@
+#!/usr/bin/env bash
+# Keep npm registry auth out of ~/.npmrc.
+#
+# npm expands ${VAR} in .npmrc values but cannot base64-encode, and `_auth`
+# must be base64("user:key"). So .npmrc references an env var, and a shell
+# conf file derives that var from an existing user var and key var.
+set -euo pipefail
+
+MARKER='# npmrc-env-auth'
+# shellcheck disable=SC2016  # the $VAR text is written to the conf file, not expanded here
+LINE_TEMPLATE='export @AUTH@="$(printf '\''%s:%s'\'' "$@USER@" "$@KEY@" | base64 | tr -d '\''\n'\'')"  '"$MARKER"
+VAR_NAME_RE='^[A-Za-z_][A-Za-z0-9_]*$'
+
+usage() {
+  cat >&2 <<'EOF'
+Usage:
+  npmrc-env-auth --registry https://HOST/path/to/npm/repo/ --user-var USER_ENV_NAME \
+      --key-var KEY_ENV_NAME --conf ~/.config/private.conf \
+      [--auth-var NPM_REGISTRY_AUTH] [--npmrc ~/.npmrc] [--check-package react]
+  npmrc-env-auth --check [--registry URL] [--auth-var NAME] [--check-package react]
+EOF
+  exit 2
+}
+
+registry=""
+user_var=""
+key_var=""
+conf=""
+auth_var="NPM_REGISTRY_AUTH"
+npmrc="$HOME/.npmrc"
+check_package="react"
+check_only=0
+
+parse_args() {
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --check) check_only=1; shift; continue ;;
+      --registry | --user-var | --key-var | --conf | --auth-var | --npmrc | --check-package) ;;
+      *) usage ;;
+    esac
+    [ $# -ge 2 ] || usage
+    case "$1" in
+      --registry) registry="$2" ;;
+      --user-var) user_var="$2" ;;
+      --key-var) key_var="$2" ;;
+      --conf) conf="$2" ;;
+      --auth-var) auth_var="$2" ;;
+      --npmrc) npmrc="$2" ;;
+      --check-package) check_package="$2" ;;
+    esac
+    shift 2
+  done
+}
+
+is_var_name() { [[ "$1" =~ $VAR_NAME_RE ]]; }
+
+validate_common() {
+  is_var_name "$auth_var" || usage
+  case "$registry" in
+    "") ;;
+    https://?*) registry="${registry%/}/" ;;
+    *) usage ;;
+  esac
+}
+
+validate_setup() {
+  [ -n "$registry" ] || usage
+  [ -n "$user_var" ] || usage
+  [ -n "$key_var" ] || usage
+  [ -n "$conf" ] || usage
+  is_var_name "$user_var" || usage
+  is_var_name "$key_var" || usage
+  [ -f "$conf" ] || usage
+}
+
+# Prints the npm error code (e.g. E401) found in npm's output, if any.
+error_code_of() {
+  printf '%s\n' "$1" | awk '/^npm error code /{print $4; exit}'
+}
+
+run_check() {
+  local auth_value="${!auth_var-}"
+  if [ -z "$auth_value" ]; then
+    echo "npm auth: FAILED ($auth_var is not set; run npmrc-env-auth setup or open a new shell)"
+    return 1
+  fi
+
+  local args=(view "$check_package" version --fetch-retries=0)
+  [ -z "$registry" ] || args+=(--registry "$registry")
+
+  local workdir out status=0
+  workdir=$(mktemp -d)
+  out=$(cd "$workdir" && perl -e 'alarm 60; exec @ARGV' npm "${args[@]}" 2>&1) || status=$?
+  rm -rf "$workdir"
+
+  if [ "$status" -eq 0 ]; then
+    echo "npm auth: OK (${registry:-default registry})"
+    return 0
+  fi
+  local reason
+  reason=$(error_code_of "$out")
+  echo "npm auth: FAILED (${reason:-exit status $status})"
+  echo "Stop and ask the owner to refresh the registry key; do not work around it."
+  return 1
+}
+
+backup_file() {
+  local file="$1" backup
+  backup="$file.bak.$(date +%Y%m%d%H%M%S)"
+  (umask 077 && cp "$file" "$backup")
+  echo "$backup"
+}
+
+# Writes stdin to a temp file beside the target, then moves it into place.
+replace_file() {
+  local target="$1" tmp
+  tmp=$(mktemp "$target.XXXXXX")
+  cat >"$tmp"
+  mv "$tmp" "$target"
+}
+
+# Drops auth for every path on the registry host, so old tokens for sibling repos on that host go too.
+rewrite_npmrc() {
+  local rest="${registry#https://}"
+  local host="${rest%%/*}"
+  {
+    if [ -f "$npmrc" ]; then
+      awk -v prefix="//$host/" '
+        index($0, "registry=") == 1 { next }
+        index($0, prefix) == 1 && $0 ~ /:(_authToken|_auth|_password|username|always-auth)=/ { next }
+        { print }
+      ' "$npmrc"
+    fi
+    printf 'registry=%s\n' "$registry"
+    # shellcheck disable=SC2016  # ${VAR} is the literal reference npm expands
+    printf '//%s:_auth=${%s}\n' "$rest" "$auth_var"
+  } | replace_file "$npmrc"
+}
+
+update_conf() {
+  local line="${LINE_TEMPLATE//@AUTH@/$auth_var}"
+  line="${line//@USER@/$user_var}"
+  line="${line//@KEY@/$key_var}"
+  {
+    awk -v prefix="export $auth_var=" -v marker="$MARKER" '
+      index($0, prefix) == 1 && index($0, marker) > 0 { next }
+      { print }
+    ' "$conf"
+    printf '%s\n' "$line"
+  } | replace_file_in_place "$conf"
+}
+
+# Keeps the conf file's own mode and symlink instead of swapping the inode.
+replace_file_in_place() {
+  local tmp
+  tmp=$(mktemp "$(dirname "$1")/.npmrc-env-auth.XXXXXX")
+  cat >"$tmp"
+  cat "$tmp" >"$1"
+  rm -f "$tmp"
+}
+
+check_with_conf_sourced() {
+  (
+    set +eu
+    # shellcheck disable=SC1090
+    . "$conf" >/dev/null 2>&1
+    set -u
+    run_check
+  )
+}
+
+setup() {
+  validate_setup
+  local backup="none (no existing npmrc)"
+  [ ! -f "$npmrc" ] || backup=$(backup_file "$npmrc")
+  rewrite_npmrc
+  update_conf
+
+  local status=0
+  check_with_conf_sourced || status=$?
+
+  echo "Updated: $npmrc, $conf"
+  echo "Backup: $backup"
+  echo "Open a new shell (or source $conf) so $auth_var is set."
+  return "$status"
+}
+
+main() {
+  parse_args "$@"
+  validate_common
+  if [ "$check_only" -eq 1 ]; then
+    run_check
+  else
+    setup
+  fi
+}
+
+main "$@"
