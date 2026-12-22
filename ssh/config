@@ -6,6 +6,10 @@ Host cdepot
     HostName cdepot.homedns.org
     User ewelker
 
+Host work
+    HostName ewelker-DTWLM6GWXP.local
+    User ewelker
+
 Host *
     # see http://stackoverflow.com/questions/13228425/write-failed-broken-pipe
     # and
