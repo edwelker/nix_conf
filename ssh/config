@@ -9,6 +9,10 @@ Host cdepot
 Host work
     HostName ewelker-DTWLM6GWXP.local
     User ewelker
+    # Dev servers on that machine: frontend, backend, Storybook
+    LocalForward 3000 localhost:3000
+    LocalForward 5000 localhost:5000
+    LocalForward 6006 localhost:6006
 
 Host *
     # see http://stackoverflow.com/questions/13228425/write-failed-broken-pipe
